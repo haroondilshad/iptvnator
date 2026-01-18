@@ -24,7 +24,7 @@ export class EpgService {
     private programCache = new Map<string, CachedProgram>();
     private readonly CACHE_TTL = 60000; // 60 seconds
 
-    private readonly isDesktop = !!window.electron;
+    private readonly isDesktop = !!window.__TAURI__;
 
     readonly epgAvailable$ = this.epgAvailable.asObservable();
     readonly currentEpgPrograms$ = this.currentEpgPrograms.asObservable();
@@ -39,24 +39,20 @@ export class EpgService {
         const validUrls = urls.filter((url) => url?.trim());
         if (validUrls.length === 0) return;
 
-        from(window.electron.fetchEpg(validUrls))
-            .pipe(
-                tap((result) => {
-                    if (result.success) {
-                        this.epgAvailable.next(true);
-                    } else {
-                        this.epgAvailable.next(false);
-                        this.showErrorSnackbar(result.message);
-                    }
-                }),
-                catchError((err) => {
-                    console.error('EPG fetch error:', err);
+        this.invokeTauriFetchEpg(validUrls)
+            .then((result) => {
+                if (result.success) {
+                    this.epgAvailable.next(true);
+                } else {
                     this.epgAvailable.next(false);
-                    this.showErrorSnackbar();
-                    return of(null);
-                })
-            )
-            .subscribe();
+                    this.showErrorSnackbar(result.message);
+                }
+            })
+            .catch((err) => {
+                console.error('EPG fetch error:', err);
+                this.epgAvailable.next(false);
+                this.showErrorSnackbar();
+            });
     }
 
     /**
@@ -66,7 +62,7 @@ export class EpgService {
         if (!this.isDesktop) return;
         console.log('Fetching EPG for channel ID:', channelId);
 
-        from(window.electron.getChannelPrograms(channelId))
+        from(this.invokeTauriGetChannelPrograms(channelId))
             .pipe(
                 map((programs: EpgProgram[]) =>
                     programs.map((program) => ({
@@ -121,7 +117,7 @@ export class EpgService {
         }
 
         // Fetch from backend
-        return from(window.electron.getChannelPrograms(channelId)).pipe(
+        return from(this.invokeTauriGetChannelPrograms(channelId)).pipe(
             map((programs: EpgProgram[]) => {
                 if (!programs || programs.length === 0) {
                     this.programCache.set(channelId, {
@@ -236,5 +232,37 @@ export class EpgService {
      */
     clearCache(): void {
         this.programCache.clear();
+    }
+
+    /**
+     * Invokes Tauri command to fetch EPG
+     */
+    private async invokeTauriFetchEpg(urls: string[]): Promise<{ success: boolean; message?: string }> {
+        if (!window.__TAURI__) {
+            return { success: false, message: 'Not running in Tauri' };
+        }
+        try {
+            const { invoke } = await import('@tauri-apps/api/core');
+            await invoke('fetch_epg', { urls });
+            return { success: true };
+        } catch (error: any) {
+            return { success: false, message: error?.message || 'Failed to fetch EPG' };
+        }
+    }
+
+    /**
+     * Invokes Tauri command to get channel programs
+     */
+    private async invokeTauriGetChannelPrograms(channelId: string): Promise<EpgProgram[]> {
+        if (!window.__TAURI__) {
+            return [];
+        }
+        try {
+            const { invoke } = await import('@tauri-apps/api/core');
+            return await invoke<EpgProgram[]>('get_channel_programs', { channelId });
+        } catch (error) {
+            console.error('Failed to get channel programs:', error);
+            return [];
+        }
     }
 }

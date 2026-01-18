@@ -18,11 +18,12 @@ import {
 } from './xtream-data-source.interface';
 
 /**
- * Electron implementation of the Xtream data source.
+ * Tauri implementation of the Xtream data source.
  * Uses DB-first strategy: check DB, fetch API if needed, cache to DB.
+ * Database access is provided by tauri-plugin-sql.
  */
 @Injectable({ providedIn: 'root' })
-export class ElectronXtreamDataSource implements IXtreamDataSource {
+export class TauriXtreamDataSource implements IXtreamDataSource {
     private readonly dbService = inject(DatabaseService);
     private readonly apiService = inject(XtreamApiService);
 

@@ -57,7 +57,7 @@ export class PlaylistInfoComponent {
     private translate = inject(TranslateService);
     public playlistData = inject<Playlist & { id: string }>(MAT_DIALOG_DATA);
 
-    readonly isDesktop = !!window.electron;
+    readonly isDesktop = !!window.__TAURI__;
 
     /** Playlist object */
     playlist: Playlist & { id: string };
@@ -179,18 +179,21 @@ export class PlaylistInfoComponent {
 
         if (this.isDesktop) {
             try {
-                const savePath = await window.electron.saveFileDialog(
-                    `${this.playlist.title || 'exported'}.m3u8`,
-                    [
+                const { save } = await import('@tauri-apps/plugin-dialog');
+                const { writeTextFile } = await import('@tauri-apps/plugin-fs');
+                
+                const savePath = await save({
+                    defaultPath: `${this.playlist.title || 'exported'}.m3u8`,
+                    filters: [
                         {
                             name: 'Playlist',
                             extensions: ['m3u8', 'm3u'],
                         },
-                    ]
-                );
+                    ],
+                });
 
                 if (savePath) {
-                    await window.electron.writeFile(savePath, playlistAsString);
+                    await writeTextFile(savePath, playlistAsString);
                     this.snackBar.open(
                         this.translate.instant(
                             'HOME.PLAYLISTS.INFO_DIALOG.PLAYLIST_EXPORT_SUCCESS'

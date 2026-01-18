@@ -24,8 +24,8 @@ import { DataService } from 'services';
 import { dbConfig } from 'shared-interfaces';
 import { AppConfig } from '../environments/environment';
 import { routes } from './app.routes';
-import { ElectronService } from './services/electron.service';
 import { PwaService } from './services/pwa.service';
+import { TauriService } from './services/tauri.service';
 import { provideXtreamDataSource } from './xtream-tauri/data-sources';
 
 // AoT requires an exported function for factories
@@ -35,11 +35,17 @@ export function HttpLoaderFactory(http: HttpClient): TranslateHttpLoader {
 
 /**
  * Conditionally provides the necessary service based on the current environment
+ * Priority: Tauri (desktop) > PWA (web)
  */
 export function DataFactory() {
-    if (window.electron) {
-        return new ElectronService();
+    // Check for Tauri - both the modern API and legacy internal markers
+    const isTauri = !!(window.__TAURI__ || (window as any).__TAURI_INTERNALS__ || (window as any).__TAURI_IPC__);
+    console.log('DataFactory called, isTauri =', isTauri, 'window.__TAURI__ =', !!window.__TAURI__);
+    if (isTauri) {
+        console.log('Using TauriService');
+        return new TauriService();
     }
+    console.log('Using PwaService');
     return new PwaService();
 }
 
@@ -60,7 +66,7 @@ export const appConfig: ApplicationConfig = {
             logOnly: AppConfig.production,
         }),
         provideServiceWorker('ngsw-worker.js', {
-            enabled: AppConfig.production && !!window.electron,
+            enabled: AppConfig.production && !!window.__TAURI__,
             registrationStrategy: 'registerWhenStable:30000',
         }),
         importProvidersFrom(

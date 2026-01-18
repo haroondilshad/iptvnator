@@ -140,13 +140,9 @@ export class VideoPlayerComponent implements OnInit {
         this.applySettings();
         this.getPlaylistUrlAsParam();
 
-        // Setup remote control channel change listener (Electron only)
-        if (this.isDesktop && window.electron?.onChannelChange) {
-            window.electron.onChannelChange(
-                (data: { direction: 'up' | 'down' }) => {
-                    this.handleRemoteChannelChange(data.direction);
-                }
-            );
+        // Setup remote control channel change listener (Tauri only)
+        if (this.isDesktop) {
+            this.setupRemoteControlListener();
         }
 
         this.channels$ = this.activatedRoute.params.pipe(
@@ -160,13 +156,7 @@ export class VideoPlayerComponent implements OnInit {
                     );
                     return this.playlistsService.getPlaylist(params['id']).pipe(
                         map((playlist) => {
-                            // Set user agent if specified on playlist level
-                            if (playlist.userAgent) {
-                                window.electron?.setUserAgent(
-                                    playlist.userAgent,
-                                    'localhost'
-                                );
-                            }
+                            // Note: User agent is handled by Tauri in backend requests
 
                             this.store.dispatch(
                                 ChannelActions.setChannels({
@@ -203,6 +193,22 @@ export class VideoPlayerComponent implements OnInit {
                 }
             })
         );
+    }
+
+    /**
+     * Setup remote control listener for Tauri
+     */
+    private async setupRemoteControlListener(): Promise<void> {
+        if (window.__TAURI__) {
+            try {
+                const { listen } = await import('@tauri-apps/api/event');
+                listen<{ direction: 'up' | 'down' }>('channel-change', (event) => {
+                    this.handleRemoteChannelChange(event.payload.direction);
+                });
+            } catch (error) {
+                console.error('Failed to setup remote control listener:', error);
+            }
+        }
     }
 
     /**

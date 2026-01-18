@@ -60,7 +60,7 @@ export class HeaderComponent implements OnInit {
     readonly filterSortMenuComponent = viewChild.required(
         FilterSortMenuComponent
     );
-    readonly isDesktop = !!window.electron;
+    readonly isDesktop = !!window.__TAURI__;
     readonly title = input.required<string>();
     readonly subtitle = input.required<string>();
     readonly searchQuery = output<string>();

@@ -86,3 +86,52 @@ textarea,
 .cdk-overlay-backdrop {
     backdrop-filter: blur(4px);
 }
+
+// Mobile-specific ArtPlayer styles
+@media (max-width: 600px) {
+    .artplayer-app {
+        .art-bottom {
+            padding: 0 4px !important;
+        }
+        
+        .art-controls {
+            gap: 2px !important;
+            flex-wrap: nowrap !important;
+        }
+        
+        .art-control {
+            padding: 0 3px !important;
+            flex-shrink: 1 !important;
+        }
+        
+        .art-control .art-icon {
+            width: 20px !important;
+            height: 20px !important;
+        }
+        
+        .art-control-progress {
+            flex: 1 1 auto !important;
+            min-width: 30px !important;
+        }
+        
+        .art-control-time {
+            font-size: 10px !important;
+            white-space: nowrap !important;
+        }
+        
+        // Always keep fullscreen visible
+        .art-control-fullscreen,
+        .art-control-fullscreenWeb {
+            flex-shrink: 0 !important;
+        }
+        
+        // Hide less important controls on mobile to save space
+        .art-control-pip,
+        .art-control-screenshot,
+        .art-control-setting,
+        .art-control-aspectRatio,
+        .art-control-playbackRate {
+            display: none !important;
+        }
+    }
+}

@@ -1,4 +1,4 @@
-import { Injectable, signal, computed } from '@angular/core';
+import { Injectable, signal, computed, NgZone, inject } from '@angular/core';
 
 export interface EpgImportProgress {
     url: string;
@@ -8,14 +8,31 @@ export interface EpgImportProgress {
     queuePosition?: number;
 }
 
+// Tauri EPG progress event types
+interface TauriEpgProgressEvent {
+    event: 'started' | 'downloading' | 'parsing' | 'channelsParsed' | 'programsParsed' | 'completed' | 'error';
+    data: {
+        url?: string;
+        totalUrls?: number;
+        current?: number;
+        total?: number;
+        count?: number;
+        channels?: number;
+        programs?: number;
+        message?: string;
+    };
+}
+
 /**
  * Service to track EPG import progress across multiple sources.
  * Uses signals for reactive state management.
+ * Uses Tauri event system for progress updates.
  */
 @Injectable({ providedIn: 'root' })
 export class EpgProgressService {
     private _imports = signal<Map<string, EpgImportProgress>>(new Map());
     private _initialized = false;
+    private readonly ngZone = inject(NgZone);
 
     /** All current import progress entries */
     readonly imports = computed(() => Array.from(this._imports().values()));
@@ -47,15 +64,55 @@ export class EpgProgressService {
         this.initializeListener();
     }
 
-    private initializeListener(): void {
+    private async initializeListener(): Promise<void> {
         if (this._initialized) return;
         this._initialized = true;
 
-        // Listen for EPG progress updates from Electron
-        if (window.electron?.onEpgProgress) {
-            window.electron.onEpgProgress((data) => {
-                this.updateProgress(data);
-            });
+        // Listen for EPG progress updates from Tauri
+        if (window.__TAURI__) {
+            try {
+                const { listen } = await import('@tauri-apps/api/event');
+                listen<TauriEpgProgressEvent>('epg-progress', (event) => {
+                    this.ngZone.run(() => {
+                        this.handleTauriEpgProgress(event.payload);
+                    });
+                });
+            } catch (error) {
+                console.error('Failed to setup Tauri EPG progress listener:', error);
+            }
+        }
+    }
+
+    private handleTauriEpgProgress(event: TauriEpgProgressEvent): void {
+        const url = event.data.url || '';
+        
+        switch (event.event) {
+            case 'started':
+            case 'downloading':
+            case 'parsing':
+                this.updateProgress({
+                    url,
+                    status: 'loading',
+                    queuePosition: event.data.current,
+                });
+                break;
+            case 'completed':
+                this.updateProgress({
+                    url,
+                    status: 'complete',
+                    stats: {
+                        totalChannels: event.data.channels || 0,
+                        totalPrograms: event.data.programs || 0,
+                    },
+                });
+                break;
+            case 'error':
+                this.updateProgress({
+                    url,
+                    status: 'error',
+                    error: event.data.message,
+                });
+                break;
         }
     }
 

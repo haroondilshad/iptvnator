@@ -73,6 +73,9 @@ export class ArtPlayerComponent implements OnInit, OnDestroy, OnChanges {
         );
         const isLive = this.channel?.url?.toLowerCase().includes('m3u8');
 
+        // Detect if we're on mobile
+        const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth < 600;
+        
         this.player = new Artplayer({
             container: el,
             url: this.channel.url + (this.channel.epgParams || ''),
@@ -80,14 +83,14 @@ export class ArtPlayerComponent implements OnInit, OnDestroy, OnChanges {
             isLive: isLive,
             autoplay: true,
             type: this.getVideoType(this.channel.url),
-            pip: true,
+            pip: !isMobile, // PiP may not work well on all mobile devices
             autoPlayback: true,
             autoSize: true,
-            autoMini: true,
-            screenshot: true,
-            setting: true,
-            playbackRate: true,
-            aspectRatio: true,
+            autoMini: !isMobile,
+            screenshot: !isMobile, // Hide screenshot on mobile to save space
+            setting: !isMobile, // Hide settings on mobile to save space
+            playbackRate: !isMobile,
+            aspectRatio: !isMobile,
             fullscreen: true,
             fullscreenWeb: true,
             playsInline: true,

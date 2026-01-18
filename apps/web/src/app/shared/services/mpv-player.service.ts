@@ -1,6 +1,4 @@
-/* import { Injectable } from '@angular/core';
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { Injectable } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 
 export interface MpvProcess {
@@ -20,7 +18,7 @@ export class MpvPlayerService {
     public activeProcesses$ = this.activeProcessesSubject.asObservable();
 
     constructor() {
-        if (!window.electron) {
+        if (!window.__TAURI__) {
             return;
         }
         this.initializeEventListeners();
@@ -28,32 +26,39 @@ export class MpvPlayerService {
     }
 
     private async initializeEventListeners() {
-        // Listen for new processes
-        await listen('mpv-process-added', (event: any) => {
-            const newProcess = event.payload as MpvProcess;
-            if (newProcess) {
-                const currentProcesses = this.activeProcessesSubject.value;
-                this.activeProcessesSubject.next([
-                    ...currentProcesses,
-                    newProcess,
-                ]);
-            }
-        });
+        try {
+            const { listen } = await import('@tauri-apps/api/event');
+            
+            // Listen for new processes
+            await listen('mpv-process-added', (event: any) => {
+                const newProcess = event.payload as MpvProcess;
+                if (newProcess) {
+                    const currentProcesses = this.activeProcessesSubject.value;
+                    this.activeProcessesSubject.next([
+                        ...currentProcesses,
+                        newProcess,
+                    ]);
+                }
+            });
 
-        // Listen for removed processes
-        await listen('mpv-process-removed', (event: any) => {
-            const removedProcess = event.payload as MpvProcess;
-            if (removedProcess) {
-                const currentProcesses = this.activeProcessesSubject.value;
-                this.activeProcessesSubject.next(
-                    currentProcesses.filter((p) => p.id !== removedProcess.id)
-                );
-            }
-        });
+            // Listen for removed processes
+            await listen('mpv-process-removed', (event: any) => {
+                const removedProcess = event.payload as MpvProcess;
+                if (removedProcess) {
+                    const currentProcesses = this.activeProcessesSubject.value;
+                    this.activeProcessesSubject.next(
+                        currentProcesses.filter((p) => p.id !== removedProcess.id)
+                    );
+                }
+            });
+        } catch (error) {
+            console.error('Failed to initialize MPV event listeners:', error);
+        }
     }
 
     private async loadActiveProcesses() {
         try {
+            const { invoke } = await import('@tauri-apps/api/core');
             const processes = await invoke<MpvProcess[]>(
                 'get_active_mpv_processes'
             );
@@ -64,15 +69,17 @@ export class MpvPlayerService {
     }
 
     async playStream(processId: number): Promise<void> {
+        const { invoke } = await import('@tauri-apps/api/core');
         await invoke('mpv_play', { processId });
     }
 
     async pauseStream(processId: number): Promise<void> {
+        const { invoke } = await import('@tauri-apps/api/core');
         await invoke('mpv_pause', { processId });
     }
 
     async closeStream(processId: number): Promise<void> {
+        const { invoke } = await import('@tauri-apps/api/core');
         await invoke('close_mpv_process', { processId });
     }
 }
- */

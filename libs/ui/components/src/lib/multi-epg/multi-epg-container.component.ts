@@ -198,8 +198,8 @@ export class MultiEpgContainerComponent
     }
 
     async requestPrograms(): Promise<void> {
-        if (!window.electron) {
-            console.warn('Multi-EPG not available: Electron not detected');
+        if (!window.__TAURI__) {
+            console.warn('Multi-EPG not available: Tauri not detected');
             return;
         }
 
@@ -210,10 +210,11 @@ export class MultiEpgContainerComponent
         this.isLoading.set(true);
 
         try {
-            const response = await window.electron.getEpgChannelsByRange(
-                this.channelsLowerRange,
-                this.visibleChannels
-            );
+            const { invoke } = await import('@tauri-apps/api/core');
+            const response = await invoke<any[]>('get_epg_channels_by_range', {
+                skip: this.channelsLowerRange,
+                limit: this.visibleChannels
+            });
 
             if (response && Array.isArray(response)) {
                 // Append new data to existing data
@@ -388,8 +389,16 @@ export class MultiEpgContainerComponent
         this.searchDebounceTimer = setTimeout(async () => {
             this.isSearchingPrograms.set(true);
             try {
-                const results = await window.electron.searchEpgPrograms(query, 20);
-                this.programSearchResults.set(results || []);
+                if (window.__TAURI__) {
+                    const { invoke } = await import('@tauri-apps/api/core');
+                    const results = await invoke<any[]>('search_epg_programs', { 
+                        searchTerm: query, 
+                        limit: 20 
+                    });
+                    this.programSearchResults.set(results || []);
+                } else {
+                    this.programSearchResults.set([]);
+                }
             } catch (error) {
                 console.error('Error searching programs:', error);
                 this.programSearchResults.set([]);

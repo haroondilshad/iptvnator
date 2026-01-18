@@ -152,13 +152,7 @@ export class PlaylistEffects {
                     this.epgService.getChannelPrograms(channelId);
                 }
 
-                // Set user agent if specified on channel
-                if (channel.http['user-agent']) {
-                    window.electron?.setUserAgent(
-                        channel.http['user-agent'],
-                        channel.http.referrer
-                    );
-                }
+                // Note: User agent is handled by Tauri in the backend request
 
                 firstValueFrom(this.storage.get(STORE_KEY.Settings)).then(
                     (settings: any) => {
@@ -222,12 +216,11 @@ export class PlaylistEffects {
                     await firstValueFrom(
                         this.playlistsService.deletePlaylist(action.playlistId)
                     );
-                    // Also delete from SQLite if running in Electron
-                    if ((window as any).electron?.dbDeletePlaylist) {
+                    // Also delete from SQLite if running in Tauri
+                    if (window.__TAURI__) {
                         try {
-                            await (window as any).electron.dbDeletePlaylist(
-                                action.playlistId
-                            );
+                            const { invoke } = await import('@tauri-apps/api/core');
+                            await invoke('delete_playlist', { playlistId: action.playlistId });
                         } catch (error) {
                             console.error(
                                 'Error deleting playlist from SQLite:',
@@ -299,18 +292,29 @@ export class PlaylistEffects {
                     return playlist;
                 }),
                 map(async (playlist) => {
-                    if (playlist.serverUrl && this.dataService.isElectron) {
-                        // Use Electron database API
-                        await window.electron.dbCreatePlaylist({
-                            id: playlist._id.toString(),
-                            name: playlist.title || '',
-                            serverUrl: playlist.serverUrl || '',
-                            username: playlist.username || '',
-                            password: playlist.password || '',
-                            type: 'xtream',
-                        });
-                        console.log('Playlist created in database');
-                        this.router.navigate(['/xtreams/', playlist._id]);
+                    if (playlist.serverUrl && window.__TAURI__) {
+                        // Use Tauri database API
+                        try {
+                            const Database = await import('@tauri-apps/plugin-sql');
+                            const db = await Database.default.load('sqlite:iptvnator.db');
+                            await db.execute(
+                                `INSERT INTO playlists (id, name, server_url, username, password, type, created_at) 
+                                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                                [
+                                    playlist._id.toString(),
+                                    playlist.title || '',
+                                    playlist.serverUrl || '',
+                                    playlist.username || '',
+                                    playlist.password || '',
+                                    'xtream',
+                                    new Date().toISOString()
+                                ]
+                            );
+                            console.log('Playlist created in database');
+                            this.router.navigate(['/xtreams/', playlist._id]);
+                        } catch (error) {
+                            console.error('Error creating playlist in database:', error);
+                        }
                     }
                 })
             );
@@ -379,10 +383,16 @@ export class PlaylistEffects {
                 switchMap(async () => {
                     // Delete from IndexedDB
                     await firstValueFrom(this.playlistsService.removeAll());
-                    // Also delete from SQLite if running in Electron
-                    if ((window as any).electron?.dbDeleteAllPlaylists) {
+                    // Also delete from SQLite if running in Tauri
+                    if (window.__TAURI__) {
                         try {
-                            await (window as any).electron.dbDeleteAllPlaylists();
+                            const Database = await import('@tauri-apps/plugin-sql');
+                            const db = await Database.default.load('sqlite:iptvnator.db');
+                            await db.execute('DELETE FROM favorites');
+                            await db.execute('DELETE FROM recently_viewed');
+                            await db.execute('DELETE FROM content');
+                            await db.execute('DELETE FROM categories');
+                            await db.execute('DELETE FROM playlists');
                         } catch (error) {
                             console.error(
                                 'Error deleting playlists from SQLite:',

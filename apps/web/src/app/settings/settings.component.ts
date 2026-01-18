@@ -89,8 +89,8 @@ export class SettingsComponent implements OnInit {
     /** List with allowed formats as enum */
     readonly streamFormatEnum = StreamFormat;
 
-    /** Flag that indicates whether the app runs in electron environment */
-    readonly isDesktop = !!window.electron;
+    /** Flag that indicates whether the app runs in desktop (Tauri) environment */
+    readonly isDesktop = !!window.__TAURI__;
 
     isPwa = this.dataService.getAppEnvironment() === 'pwa';
 
@@ -190,9 +190,14 @@ export class SettingsComponent implements OnInit {
      * Fetches local IP addresses for remote control URL display
      */
     async fetchLocalIpAddresses(): Promise<void> {
-        if (window.electron?.getLocalIpAddresses) {
-            const addresses = await window.electron.getLocalIpAddresses();
-            this.localIpAddresses.set(addresses);
+        if (window.__TAURI__) {
+            try {
+                const { invoke } = await import('@tauri-apps/api/core');
+                const addresses = await invoke<string[]>('get_local_ip_addresses');
+                this.localIpAddresses.set(addresses);
+            } catch (error) {
+                console.error('Failed to get local IP addresses:', error);
+            }
         }
     }
 
@@ -293,20 +298,8 @@ export class SettingsComponent implements OnInit {
         this.settingsStore.updateSettings(this.settingsForm.value).then(() => {
             this.applyChangedSettings();
 
-            if (window.electron) {
-                window.electron.updateSettings(this.settingsForm.value);
-
-                // Set player paths if using external players
-                if (this.settingsForm.value.mpvPlayerPath) {
-                    window.electron.setMpvPlayerPath(
-                        this.settingsForm.value.mpvPlayerPath
-                    );
-                }
-                if (this.settingsForm.value.vlcPlayerPath) {
-                    window.electron.setVlcPlayerPath(
-                        this.settingsForm.value.vlcPlayerPath
-                    );
-                }
+            if (window.__TAURI__) {
+                this.updateTauriSettings();
             }
         });
         if (this.isDialog) {
@@ -387,6 +380,33 @@ export class SettingsComponent implements OnInit {
     }
 
     /**
+     * Updates settings in Tauri backend
+     */
+    private async updateTauriSettings(): Promise<void> {
+        try {
+            const { LazyStore } = await import('@tauri-apps/plugin-store');
+            const store = new LazyStore('settings.json');
+            
+            const formValue = this.settingsForm.value;
+            
+            // Save settings to store
+            await store.set('settings', formValue);
+            
+            // Set player paths if using external players
+            if (formValue.mpvPlayerPath) {
+                await store.set('mpvPlayerPath', formValue.mpvPlayerPath);
+            }
+            if (formValue.vlcPlayerPath) {
+                await store.set('vlcPlayerPath', formValue.vlcPlayerPath);
+            }
+            
+            await store.save();
+        } catch (error) {
+            console.error('Failed to update Tauri settings:', error);
+        }
+    }
+
+    /**
      * Clears all EPG data from database
      */
     clearEpgData(): void {
@@ -394,13 +414,18 @@ export class SettingsComponent implements OnInit {
             title: this.translate.instant('SETTINGS.CLEAR_EPG_DIALOG.TITLE'),
             message: this.translate.instant('SETTINGS.CLEAR_EPG_DIALOG.MESSAGE'),
             onConfirm: async (): Promise<void> => {
-                if (window.electron?.clearEpgData) {
-                    await window.electron.clearEpgData();
-                    this.snackBar.open(
-                        this.translate.instant('SETTINGS.EPG_DATA_CLEARED'),
-                        null,
-                        { duration: 2000, horizontalPosition: 'start' }
-                    );
+                if (window.__TAURI__) {
+                    try {
+                        const { invoke } = await import('@tauri-apps/api/core');
+                        await invoke('clear_all_epg');
+                        this.snackBar.open(
+                            this.translate.instant('SETTINGS.EPG_DATA_CLEARED'),
+                            null,
+                            { duration: 2000, horizontalPosition: 'start' }
+                        );
+                    } catch (error) {
+                        console.error('Failed to clear EPG data:', error);
+                    }
                 }
             },
         });

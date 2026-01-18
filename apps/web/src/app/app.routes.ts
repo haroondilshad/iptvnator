@@ -36,7 +36,7 @@ export const routes: Routes = [
                 (c) => c.SettingsComponent
             ),
     },
-    ...(window.electron
+    ...(window.__TAURI__
         ? xtreamRoutes
         : [
               {

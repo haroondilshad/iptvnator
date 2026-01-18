@@ -1,0 +1,77 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "IPTVnator",
+  "version": "0.18.0",
+  "identifier": "com.iptvnator.app",
+  "build": {
+    "frontendDist": "../dist/apps/web",
+    "devUrl": "http://localhost:4200",
+    "beforeDevCommand": "pnpm nx serve web --no-tui",
+    "beforeBuildCommand": "pnpm nx build web"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "IPTVnator",
+        "width": 1280,
+        "height": 720,
+        "minWidth": 900,
+        "minHeight": 600,
+        "resizable": true,
+        "fullscreen": false,
+        "center": true,
+        "decorations": true,
+        "transparent": false,
+        "visible": true
+      }
+    ],
+    "macOSPrivateApi": true,
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "deb": {
+        "depends": []
+      },
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "10.13"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  },
+  "plugins": {
+    "sql": {
+      "preload": ["sqlite:iptvnator.db"]
+    },
+    "shell": {
+      "open": true
+    },
+    "updater": {
+      "pubkey": "PLACEHOLDER_PUBLIC_KEY_REPLACE_BEFORE_PRODUCTION",
+      "endpoints": [
+        "https://github.com/4gray/iptvnator/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

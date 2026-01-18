@@ -11,7 +11,6 @@ import { DataService, EpgService } from 'services';
 import {
     AUTO_UPDATE_PLAYLISTS,
     Language,
-    OPEN_FILE,
     Settings,
     STORE_KEY,
     Theme,
@@ -28,9 +27,14 @@ import { GlobalSearchResultsComponent } from './xtream-tauri/search-results/glob
 })
 export class AppComponent implements OnInit {
     @HostBinding('class.macos-platform') get isMacOS() {
-        return (
-            window.electron && navigator.platform.toLowerCase().includes('mac')
-        );
+        // Check for Tauri on macOS
+        const isMac = navigator.platform.toLowerCase().includes('mac');
+        return window.__TAURI__ && isMac;
+    }
+
+    /** Check if running in a desktop environment (Tauri) */
+    private get isDesktopApp(): boolean {
+        return !!window.__TAURI__;
     }
     private actions$ = inject(Actions);
     private dataService = inject(DataService);
@@ -46,26 +50,8 @@ export class AppComponent implements OnInit {
     private readonly DEFAULT_LANG = Language.ENGLISH;
 
     constructor() {
-        if (
-            ((this.dataService.isElectron &&
-                this.dataService?.remote?.process.platform === 'linux') ||
-                this.dataService?.remote?.process.platform === 'win32') &&
-            this.dataService.remote.process.argv.length > 2
-        ) {
-            const filePath = this.dataService.remote.process.argv.find(
-                (filepath) =>
-                    filepath.endsWith('.m3u') || filepath.endsWith('.m3u8')
-            );
-            if (filePath) {
-                const filePathsArray = filePath.split('/');
-                const fileName = filePathsArray[filePathsArray.length - 1];
-                this.dataService.sendIpcEvent(OPEN_FILE, {
-                    filePath,
-                    fileName,
-                });
-            }
-        }
-        if (window.electron) {
+        // Setup keyboard shortcuts for Tauri desktop app
+        if (this.isDesktopApp) {
             document.addEventListener('keydown', (event) => {
                 if (event.ctrlKey || event.metaKey) {
                     if (event.key === 'f') {
@@ -97,15 +83,14 @@ export class AppComponent implements OnInit {
             .getValueFromLocalStorage(STORE_KEY.Settings)
             .subscribe((settings: Settings) => {
                 if (settings && Object.keys(settings).length > 0) {
-                    // No need to send settings to Electron on init
                     // Settings are stored in IndexedDB and loaded by the settings store
-                    // Only specific Electron settings (MPV/VLC paths) are sent when changed in settings component
+                    // For Tauri, settings are also persisted via tauri-plugin-store
 
                     this.translate.use(settings.language ?? this.DEFAULT_LANG);
 
-                    // Fetch EPG if URLs are configured (only fetch stale data)
+                    // Fetch EPG if URLs are configured (Tauri desktop app only)
                     if (
-                        window.electron &&
+                        this.isDesktopApp &&
                         settings.epgUrl?.length > 0 &&
                         settings.epgUrl?.some((u) => u !== '')
                     ) {
@@ -169,37 +154,15 @@ export class AppComponent implements OnInit {
     }
 
     /**
-     * Fetches EPG data only for URLs that have stale or missing data.
-     * Data is considered fresh if updated within the last 12 hours.
+     * Fetches EPG data for the configured URLs.
+     * Uses Tauri backend for fetching.
      */
     private async fetchStaleEpgData(urls: string[]): Promise<void> {
         try {
-            const result = await window.electron.checkEpgFreshness(urls, 12);
-
-            if (result.freshUrls.length > 0) {
-                console.log(
-                    `EPG: ${result.freshUrls.length} source(s) already fresh, skipping fetch`
-                );
-                // Show snackbar if all EPG sources are fresh (no stale URLs)
-                if (result.staleUrls.length === 0) {
-                    this.snackBar.open(
-                        this.translate.instant('EPG.UP_TO_DATE'),
-                        this.translate.instant('CLOSE'),
-                        { duration: 3000 }
-                    );
-                }
-            }
-
-            if (result.staleUrls.length > 0) {
-                console.log(
-                    `EPG: Fetching ${result.staleUrls.length} stale source(s)`
-                );
-                this.epgService.fetchEpg(result.staleUrls);
-            }
-        } catch (error) {
-            console.error('Error checking EPG freshness, fetching all:', error);
-            // Fallback: fetch all URLs if freshness check fails
+            console.log(`EPG: Fetching ${urls.length} source(s)`);
             this.epgService.fetchEpg(urls);
+        } catch (error) {
+            console.error('Error fetching EPG data:', error);
         }
     }
 

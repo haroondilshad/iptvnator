@@ -74,13 +74,8 @@ export class HtmlVideoPlayerComponent implements OnInit, OnChanges, OnDestroy {
             const url = channel.url + (channel.epgParams ?? '');
             const extension = getExtensionFromUrl(channel.url);
 
-            // Set user agent if specified on channel
-            if (channel.http?.['user-agent']) {
-                window.electron?.setUserAgent(
-                    channel.http['user-agent'],
-                    channel.http.referrer
-                );
-            }
+            // Note: User agent is handled by Tauri HTTP plugin in the backend
+            // No need to set it explicitly here for Tauri
 
             if (
                 extension !== 'mp4' &&

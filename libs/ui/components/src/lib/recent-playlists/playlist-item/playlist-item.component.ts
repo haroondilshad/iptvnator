@@ -33,7 +33,7 @@ export class PlaylistItemComponent implements OnInit {
     portalStatus: PortalStatus = 'unavailable';
     private readonly portalStatusService = inject(PortalStatusService);
 
-    readonly isElectron = !!window.electron;
+    readonly isDesktop = !!window.__TAURI__;
 
     async ngOnInit() {
         await this.checkPortalStatus();

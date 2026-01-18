@@ -22,7 +22,7 @@ export class FileUploadComponent {
 
     private readonly store = inject(Store);
 
-    private isDesktop = !!window.electron;
+    private isDesktop = !!window.__TAURI__;
 
     allowedContentTypes = [
         'application/mpegurl',
@@ -36,25 +36,35 @@ export class FileUploadComponent {
 
     async openDialog(fileField: HTMLInputElement) {
         if (this.isDesktop) {
-            window.electron
-                .openPlaylistFromFile()
-                .then((playlistObject) => {
+            try {
+                const { open } = await import('@tauri-apps/plugin-dialog');
+                const { readTextFile } = await import('@tauri-apps/plugin-fs');
+                const { invoke } = await import('@tauri-apps/api/core');
+                
+                const filePath = await open({
+                    multiple: false,
+                    filters: [{ name: 'Playlist', extensions: ['m3u', 'm3u8'] }]
+                });
+                
+                if (filePath && typeof filePath === 'string') {
+                    const content = await readTextFile(filePath);
+                    const fileName = filePath.split('/').pop() || 'playlist.m3u';
+                    const playlistObject = await invoke<any>('parse_playlist', { 
+                        content, 
+                        filePath, 
+                        title: fileName 
+                    });
+                    
                     if (playlistObject) {
-                        console.log(
-                            'Received playlist from Electron:',
-                            playlistObject
-                        );
+                        console.log('Received playlist from Tauri:', playlistObject);
                         this.store.dispatch(
                             PlaylistActions.addPlaylist({ playlist: playlistObject })
                         );
-                    } else {
-                        // User canceled the dialog
-                        console.log('File selection was canceled.');
                     }
-                })
-                .catch((error) => {
-                    console.error('Error opening file:', error);
-                });
+                }
+            } catch (error) {
+                console.error('Error opening file:', error);
+            }
             this.closeDialog.emit();
         } else {
             fileField.click();
